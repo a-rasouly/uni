@@ -1,5 +1,16 @@
+const crypto = require('node:crypto');
+const { hashPassword } = require('../utils/crypto');
+
+const VALID_ROLES = ['member', 'manager', 'admin'];
+
+function sanitizeUser(user) {
+  if (!user) return null;
+  const { passwordHash, ...safeFields } = user;
+  return { ...safeFields };
+}
+
 /**
- * In-memory data store with simulated persistence and seed data.
+ * In-memory data store with immutable updates, sanitized user views, and initial seed data.
  */
 class DataStore {
   constructor() {
@@ -9,60 +20,71 @@ class DataStore {
   }
 
   seed() {
-    // Seed initial Users
+    const seedPassword = process.env.SEED_DEFAULT_SECRET || crypto.randomBytes(24).toString('hex');
+    const now = new Date().toISOString();
+
     const initialUsers = [
       {
         id: 'usr-101',
         name: 'Arash Rasouli',
         email: 'arash@example.com',
         role: 'admin',
-        createdAt: new Date().toISOString()
+        passwordHash: hashPassword(seedPassword),
+        createdAt: now
       },
       {
         id: 'usr-102',
         name: 'Ali Rezaei',
         email: 'ali@example.com',
+        role: 'manager',
+        passwordHash: hashPassword(seedPassword),
+        createdAt: now
+      },
+      {
+        id: 'usr-103',
+        name: 'Sara Karimi',
+        email: 'sara@example.com',
         role: 'member',
-        createdAt: new Date().toISOString()
+        passwordHash: hashPassword(seedPassword),
+        createdAt: now
       }
     ];
 
     initialUsers.forEach(u => this.users.set(u.id, u));
 
-    // Seed initial Tasks
     const initialTasks = [
       {
         id: 'tsk-201',
         title: 'Initialize Git Repository',
-        description: 'Set up remote repository, branching workflow, and initial project structure',
+        description: 'Set up remote, branching model, and meaningful commits',
         status: 'DONE',
         priority: 'HIGH',
         assignedUserId: 'usr-101',
         dueDate: '2026-11-20T23:59:59.000Z',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        createdAt: now,
+        updatedAt: now
       },
       {
         id: 'tsk-202',
         title: 'Design API Contract',
-        description: 'Specify Users and Tasks endpoints, HTTP methods, and status codes',
+        description: 'Specify Users and Tasks endpoints, methods, and status codes',
         status: 'DONE',
         priority: 'HIGH',
-        assignedUserId: 'usr-101',
+        assignedUserId: 'usr-102',
         dueDate: '2026-11-22T23:59:59.000Z',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        createdAt: now,
+        updatedAt: now
       },
       {
         id: 'tsk-203',
         title: 'Build Docker Container',
-        description: 'Create Dockerfile, .dockerignore, and configure port mapping for containerized service',
+        description: 'Create Dockerfile, .dockerignore, and test port mapping',
         status: 'IN_PROGRESS',
         priority: 'HIGH',
-        assignedUserId: 'usr-102',
+        assignedUserId: 'usr-103',
         dueDate: '2026-11-25T23:59:59.000Z',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        createdAt: now,
+        updatedAt: now
       }
     ];
 
@@ -71,33 +93,46 @@ class DataStore {
 
   // Users Operations
   findAllUsers() {
-    return Array.from(this.users.values());
+    return Array.from(this.users.values()).map(sanitizeUser);
   }
 
   findUserById(id) {
-    return this.users.get(id) || null;
+    return sanitizeUser(this.users.get(id) || null);
   }
 
   findUserByEmail(email) {
     for (const user of this.users.values()) {
       if (user.email.toLowerCase() === email.toLowerCase()) {
-        return user;
+        return sanitizeUser(user);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Internal lookup retaining passwordHash strictly for credential verification.
+   */
+  findAuthUserByEmail(email) {
+    for (const user of this.users.values()) {
+      if (user.email.toLowerCase() === email.toLowerCase()) {
+        return { ...user };
       }
     }
     return null;
   }
 
   createUser(userData) {
-    const id = `usr-${Date.now()}`;
+    const id = `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const newUser = {
       id,
       name: userData.name,
       email: userData.email,
-      role: userData.role || 'member',
+      role: VALID_ROLES.includes(userData.role) ? userData.role : 'member',
+      passwordHash: userData.passwordHash || hashPassword(crypto.randomBytes(24).toString('hex')),
       createdAt: new Date().toISOString()
     };
     this.users.set(id, newUser);
-    return newUser;
+    return sanitizeUser(newUser);
   }
 
   updateUser(id, updateData) {
@@ -110,17 +145,20 @@ class DataStore {
       role: updateData.role !== undefined ? updateData.role : user.role
     };
     this.users.set(id, updated);
-    return updated;
+    return sanitizeUser(updated);
   }
 
   deleteUser(id) {
     if (!this.users.has(id)) return false;
     this.users.delete(id);
-    // Unassign tasks assigned to deleted user
-    for (const task of this.tasks.values()) {
+    // Immutable update to unassign tasks owned by deleted user
+    for (const [taskId, task] of this.tasks.entries()) {
       if (task.assignedUserId === id) {
-        task.assignedUserId = null;
-        task.updatedAt = new Date().toISOString();
+        this.tasks.set(taskId, {
+          ...task,
+          assignedUserId: null,
+          updatedAt: new Date().toISOString()
+        });
       }
     }
     return true;
@@ -138,15 +176,17 @@ class DataStore {
     if (filters.assignedUserId) {
       list = list.filter(t => t.assignedUserId === filters.assignedUserId);
     }
-    return list;
+    return list.map(t => ({ ...t }));
   }
 
   findTaskById(id) {
-    return this.tasks.get(id) || null;
+    const task = this.tasks.get(id);
+    return task ? { ...task } : null;
   }
 
   createTask(taskData) {
-    const id = `tsk-${Date.now()}`;
+    const id = `tsk-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const now = new Date().toISOString();
     const newTask = {
       id,
       title: taskData.title,
@@ -155,11 +195,11 @@ class DataStore {
       priority: taskData.priority || 'MEDIUM',
       assignedUserId: taskData.assignedUserId || null,
       dueDate: taskData.dueDate || null,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      createdAt: now,
+      updatedAt: now
     };
     this.tasks.set(id, newTask);
-    return newTask;
+    return { ...newTask };
   }
 
   updateTask(id, updateData) {
@@ -176,7 +216,7 @@ class DataStore {
       updatedAt: new Date().toISOString()
     };
     this.tasks.set(id, updated);
-    return updated;
+    return { ...updated };
   }
 
   deleteTask(id) {
