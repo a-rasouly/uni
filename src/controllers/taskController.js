@@ -1,4 +1,8 @@
 const store = require('../models/store');
+const auditLogger = require('../utils/auditLogger');
+
+const VALID_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'];
+const VALID_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH'];
 
 exports.getAllTasks = (req, res) => {
   const { status, priority, userId } = req.query;
@@ -35,19 +39,17 @@ exports.createTask = (req, res) => {
     });
   }
 
-  const validStatuses = ['TODO', 'IN_PROGRESS', 'DONE'];
-  if (status && !validStatuses.includes(status)) {
+  if (status && !VALID_STATUSES.includes(status)) {
     return res.status(400).json({
       success: false,
-      error: `Field "status" must be one of: ${validStatuses.join(', ')}`
+      error: `Field "status" must be one of: ${VALID_STATUSES.join(', ')}`
     });
   }
 
-  const validPriorities = ['LOW', 'MEDIUM', 'HIGH'];
-  if (priority && !validPriorities.includes(priority)) {
+  if (priority && !VALID_PRIORITIES.includes(priority)) {
     return res.status(400).json({
       success: false,
-      error: `Field "priority" must be one of: ${validPriorities.join(', ')}`
+      error: `Field "priority" must be one of: ${VALID_PRIORITIES.join(', ')}`
     });
   }
 
@@ -89,6 +91,20 @@ exports.updateTask = (req, res) => {
     });
   }
 
+  if (status && !VALID_STATUSES.includes(status)) {
+    return res.status(400).json({
+      success: false,
+      error: `Field "status" must be one of: ${VALID_STATUSES.join(', ')}`
+    });
+  }
+
+  if (priority && !VALID_PRIORITIES.includes(priority)) {
+    return res.status(400).json({
+      success: false,
+      error: `Field "priority" must be one of: ${VALID_PRIORITIES.join(', ')}`
+    });
+  }
+
   if (assignedUserId && assignedUserId !== existing.assignedUserId) {
     const user = store.findUserById(assignedUserId);
     if (!user) {
@@ -127,11 +143,26 @@ exports.updateTaskStatus = (req, res) => {
     });
   }
 
-  const validStatuses = ['TODO', 'IN_PROGRESS', 'DONE'];
-  if (!status || !validStatuses.includes(status)) {
+  // Ownership check: Members can only transition tasks assigned directly to them
+  if (req.user.role === 'member' && existing.assignedUserId !== req.user.id) {
+    auditLogger.record({
+      action: 'RBAC_OWNERSHIP_DENIED',
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      target: id,
+      outcome: 'DENIED',
+      ip: req.ip || 'unknown'
+    });
+    return res.status(403).json({
+      success: false,
+      error: 'Members can only update the status of tasks assigned to themselves'
+    });
+  }
+
+  if (!status || !VALID_STATUSES.includes(status)) {
     return res.status(400).json({
       success: false,
-      error: `Status is required and must be one of: ${validStatuses.join(', ')}`
+      error: `Status is required and must be one of: ${VALID_STATUSES.join(', ')}`
     });
   }
 
@@ -152,5 +183,15 @@ exports.deleteTask = (req, res) => {
       error: `Task with id '${id}' was not found`
     });
   }
+
+  auditLogger.record({
+    action: 'TASK_DELETED',
+    actorId: req.user.id,
+    actorRole: req.user.role,
+    target: id,
+    outcome: 'SUCCESS',
+    ip: req.ip || 'unknown'
+  });
+
   return res.status(204).send();
 };
