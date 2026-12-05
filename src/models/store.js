@@ -122,7 +122,7 @@ class DataStore {
   }
 
   createUser(userData) {
-    const id = `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const id = `usr-${crypto.randomUUID()}`;
     const newUser = {
       id,
       name: userData.name,
@@ -185,7 +185,7 @@ class DataStore {
   }
 
   createTask(taskData) {
-    const id = `tsk-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const id = `tsk-${crypto.randomUUID()}`;
     const now = new Date().toISOString();
     const newTask = {
       id,
