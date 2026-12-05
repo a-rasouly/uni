@@ -1,3 +1,5 @@
+const crypto = require('node:crypto');
+
 const MAX_AUDIT_ENTRIES = 500;
 
 class AuditLogger {
@@ -10,7 +12,7 @@ class AuditLogger {
    */
   record({ action, actorId = 'anonymous', actorRole = 'none', target = '-', outcome = 'INFO', ip = 'unknown' }) {
     const entry = {
-      id: `aud-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+      id: `aud-${crypto.randomUUID()}`,
       timestamp: new Date().toISOString(),
       action,
       actorId,
