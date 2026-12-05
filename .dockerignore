@@ -4,7 +4,9 @@ npm-debug.log
 .gitignore
 .github
 tests
+docs
+Jenkinsfile
 *.md
-.env
+.env*
 Dockerfile
 docker-compose.yml
