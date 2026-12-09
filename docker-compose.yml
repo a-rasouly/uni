@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   task-backend:
     build:
@@ -13,3 +11,74 @@ services:
     environment:
       - PORT=3000
       - NODE_ENV=production
+      - CACHE_TTL_MS=60000
+      - DATABASE_URL=postgresql://task_user:${POSTGRES_PASSWORD}@postgres:5432/task_manager
+      - REDIS_URL=redis://redis:6379
+      - MONGO_URI=mongodb://mongo:27017/task_metadata
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongo:
+        condition: service_started
+    networks:
+      - task_net
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: task-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=task_manager
+      - POSTGRES_USER=task_user
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U task_user -d task_manager"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - task_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: task-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - task_net
+
+  mongo:
+    image: mongo:7
+    container_name: task-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - task_net
+
+volumes:
+  pg_data:
+  redis_data:
+  mongo_data:
+
+networks:
+  task_net:
+    driver: bridge

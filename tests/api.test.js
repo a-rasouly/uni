@@ -9,6 +9,8 @@ const app = require('../src/app');
 const store = require('../src/models/store');
 const authRouter = require('../src/routes/auth');
 const auditLogger = require('../src/utils/auditLogger');
+const cacheManager = require('../src/storage/cacheManager');
+const documentStore = require('../src/storage/documentStore');
 const { hashPassword } = require('../src/utils/crypto');
 
 let server;
@@ -84,6 +86,8 @@ describe('Task Management API & Security Integration Suite', () => {
   beforeEach(async () => {
     store.reset();
     auditLogger.clear();
+    cacheManager.clear();
+    documentStore.reset();
     authRouter.authRateLimiter.reset();
 
     // Seed predictable test accounts for Admin, Manager, and Member roles
@@ -372,6 +376,70 @@ describe('Task Management API & Security Integration Suite', () => {
 
       const notFound = await request('/api/v1/nonexistent', { token: adminToken });
       assert.equal(notFound.status, 404);
+    });
+  });
+
+  describe('Polyglot Storage, Cache-Aside & Variable Metadata', () => {
+    test('GET /api/v1/tasks sets X-Cache MISS then HIT and invalidates on write', async () => {
+      const first = await request('/api/v1/tasks', { token: memberToken });
+      assert.equal(first.status, 200);
+      assert.equal(first.headers['x-cache'], 'MISS');
+
+      const second = await request('/api/v1/tasks', { token: memberToken });
+      assert.equal(second.status, 200);
+      assert.equal(second.headers['x-cache'], 'HIT');
+
+      const singleFirst = await request('/api/v1/tasks/tsk-201', { token: memberToken });
+      assert.equal(singleFirst.headers['x-cache'], 'MISS');
+      const singleSecond = await request('/api/v1/tasks/tsk-201', { token: memberToken });
+      assert.equal(singleSecond.headers['x-cache'], 'HIT');
+
+      // Mutate task -> invalidates cache
+      await request('/api/v1/tasks/tsk-203/status', {
+        method: 'PATCH',
+        token: memberToken,
+        body: { status: 'DONE' }
+      });
+
+      const afterWrite = await request('/api/v1/tasks', { token: memberToken });
+      assert.equal(afterWrite.headers['x-cache'], 'MISS');
+    });
+
+    test('GET and PUT /api/v1/tasks/:id/metadata enforce RBAC ownership for variable documents', async () => {
+      const readMeta = await request('/api/v1/tasks/tsk-203/metadata', { token: memberToken });
+      assert.equal(readMeta.status, 200);
+      assert.equal(readMeta.body.storageTier, 'document-store');
+
+      // Member owns tsk-203
+      const ownWrite = await request('/api/v1/tasks/tsk-203/metadata', {
+        method: 'PUT',
+        token: memberToken,
+        body: { labels: ['docker', 'verified'], customFields: { containerPort: 3000 } }
+      });
+      assert.equal(ownWrite.status, 200);
+      assert.equal(ownWrite.body.data.customFields.containerPort, 3000);
+
+      // Member does not own tsk-201 -> 403
+      const otherWrite = await request('/api/v1/tasks/tsk-201/metadata', {
+        method: 'PUT',
+        token: memberToken,
+        body: { notes: 'Unauthorized edit' }
+      });
+      assert.equal(otherWrite.status, 403);
+    });
+
+    test('GET /api/v1/storage/stats exposes SQL, Cache, and Document metrics to Admin only', async () => {
+      const memberStats = await request('/api/v1/storage/stats', { token: memberToken });
+      assert.equal(memberStats.status, 403);
+
+      const managerStats = await request('/api/v1/storage/stats', { token: managerToken });
+      assert.equal(managerStats.status, 403);
+
+      const adminStats = await request('/api/v1/storage/stats', { token: adminToken });
+      assert.equal(adminStats.status, 200);
+      assert.equal(adminStats.body.data.relationalSqlTier.engineTarget, 'PostgreSQL 17');
+      assert.equal(adminStats.body.data.cacheTier.engineTarget, 'Redis 7 (Cache-Aside TTL)');
+      assert.equal(adminStats.body.data.documentTier.engineTarget, 'MongoDB 7 (Variable Task Metadata)');
     });
   });
 });

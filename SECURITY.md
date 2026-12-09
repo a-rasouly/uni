@@ -15,6 +15,7 @@ Access is governed by three hierarchical roles enforced via `authenticate` and `
 | View All Tasks & Single Task Details | `GET /api/v1/tasks`, `GET /api/v1/tasks/:id` | Yes | Yes | Yes |
 | Update Status of Own Assigned Task | `PATCH /api/v1/tasks/:id/status` | Own tasks only | Any task | Any task |
 | Create, Edit, Reassign, or Delete Tasks | `POST/PUT/DELETE /api/v1/tasks` | Denied (`403`) | Yes | Yes |
+| Read & Update Variable Task Metadata | `GET/PUT /api/v1/tasks/:id/metadata` | Read all / Write own | Yes | Yes |
 | List All System Users | `GET /api/v1/users` | Denied (`403`) | Yes | Yes |
 | View Specific User Profile | `GET /api/v1/users/:id` | Own profile only | Yes | Yes |
 | Update User Profile Details (non-role) | `PUT /api/v1/users/:id` | Own profile only | Non-admin users | Any user |
@@ -22,6 +23,7 @@ Access is governed by three hierarchical roles enforced via `authenticate` and `
 | Change User Roles (`member`/`manager`/`admin`) | `PATCH /api/v1/users/:id/role` | Denied (`403`) | Denied (`403`) | Yes |
 | Delete User Accounts | `DELETE /api/v1/users/:id` | Denied (`403`) | Denied (`403`) | Yes |
 | Inspect Security & Audit Logs | `GET /api/v1/audit-logs` | Denied (`403`) | Denied (`403`) | Yes |
+| Inspect Polyglot Storage Metrics | `GET /api/v1/storage/stats` | Denied (`403`) | Denied (`403`) | Yes |
 
 ---
 
