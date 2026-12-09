@@ -1,6 +1,7 @@
 const store = require('../models/store');
 const { hashPassword } = require('../utils/crypto');
 const auditLogger = require('../utils/auditLogger');
+const cacheManager = require('../storage/cacheManager');
 
 const VALID_ROLES = ['member', 'manager', 'admin'];
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -203,6 +204,8 @@ exports.deleteUser = (req, res) => {
       error: `User with id '${id}' was not found`
     });
   }
+
+  cacheManager.invalidatePrefix('tasks:');
 
   auditLogger.record({
     action: 'USER_DELETED',

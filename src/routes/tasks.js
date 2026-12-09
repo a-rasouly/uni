@@ -12,4 +12,8 @@ router.put('/:id', authorizeRoles('manager', 'admin'), taskController.updateTask
 router.patch('/:id/status', authorizeRoles('member', 'manager', 'admin'), taskController.updateTaskStatus);
 router.delete('/:id', authorizeRoles('manager', 'admin'), taskController.deleteTask);
 
+// Variable Document Metadata routes (MongoDB tier)
+router.get('/:id/metadata', authorizeRoles('member', 'manager', 'admin'), taskController.getTaskMetadata);
+router.put('/:id/metadata', authorizeRoles('member', 'manager', 'admin'), taskController.upsertTaskMetadata);
+
 module.exports = router;

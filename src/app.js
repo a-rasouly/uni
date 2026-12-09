@@ -5,6 +5,7 @@ const authRouter = require('./routes/auth');
 const usersRouter = require('./routes/users');
 const tasksRouter = require('./routes/tasks');
 const auditRouter = require('./routes/audit');
+const storageRouter = require('./routes/storage');
 
 const app = express();
 
@@ -41,6 +42,7 @@ app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/users', usersRouter);
 app.use('/api/v1/tasks', tasksRouter);
 app.use('/api/v1/audit-logs', auditRouter);
+app.use('/api/v1/storage', storageRouter);
 
 // 404 Route Handler
 app.use((req, res) => {
