@@ -5,6 +5,7 @@ npm-debug.log
 .github
 tests
 docs
+db
 Jenkinsfile
 *.md
 .env*
