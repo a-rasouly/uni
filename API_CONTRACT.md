@@ -61,7 +61,10 @@ Base URL: `http://localhost:3000/api/v1`
 | **Tasks** | `PUT` | `/api/v1/tasks/:id` | `manager`, `admin` | Fully update a task | `200 OK` | `400`, `401`, `403`, `404` |
 | **Tasks** | `PATCH` | `/api/v1/tasks/:id/status` | Assignee / `manager` / `admin` | Update task state (`TODO`/`IN_PROGRESS`/`DONE`) | `200 OK` | `400`, `401`, `403`, `404` |
 | **Tasks** | `DELETE` | `/api/v1/tasks/:id` | `manager`, `admin` | Delete a task | `204 No Content` | `401`, `403`, `404` |
+| **Metadata** | `GET` | `/api/v1/tasks/:id/metadata` | `member`, `manager`, `admin` | Retrieve flexible task metadata document | `200 OK` | `401`, `404` |
+| **Metadata** | `PUT` | `/api/v1/tasks/:id/metadata` | Assignee / `manager` / `admin` | Upsert checklist, labels, custom fields & notes | `200 OK` | `401`, `403`, `404` |
 | **Audit** | `GET` | `/api/v1/audit-logs` | `admin` | Retrieve security audit event trail | `200 OK` | `401`, `403` |
+| **Storage** | `GET` | `/api/v1/storage/stats` | `admin` | Inspect SQL, Redis cache, and Document tier metrics | `200 OK` | `401`, `403` |
 
 ---
 

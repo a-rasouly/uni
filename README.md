@@ -123,7 +123,10 @@ Base URL: `http://localhost:3000/api/v1`
 | 14 | **Tasks** | `PUT` | `/api/v1/tasks/:id` | `manager`, `admin` | `200 OK` | `400`, `401`, `403`, `404` |
 | 15 | **Tasks** | `PATCH` | `/api/v1/tasks/:id/status` | Assignee / `manager` / `admin` | `200 OK` | `400`, `401`, `403`, `404` |
 | 16 | **Tasks** | `DELETE` | `/api/v1/tasks/:id` | `manager`, `admin` | `204 No Content` | `401`, `403`, `404` |
-| 17 | **Audit** | `GET` | `/api/v1/audit-logs` | `admin` | `200 OK` | `401`, `403` |
+| 17 | **Metadata** | `GET` | `/api/v1/tasks/:id/metadata` | `member`, `manager`, `admin` | `200 OK` | `401`, `404` |
+| 18 | **Metadata** | `PUT` | `/api/v1/tasks/:id/metadata` | Assignee / `manager` / `admin` | `200 OK` | `401`, `403`, `404` |
+| 19 | **Audit** | `GET` | `/api/v1/audit-logs` | `admin` | `200 OK` | `401`, `403` |
+| 20 | **Storage** | `GET` | `/api/v1/storage/stats` | `admin` | `200 OK` | `401`, `403` |
 
 > Full schemas and sample JSON payloads are documented in [`API_CONTRACT.md`](./API_CONTRACT.md).
 
@@ -134,12 +137,24 @@ Base URL: `http://localhost:3000/api/v1`
 The platform implements defense-in-depth across authentication, authorization, input validation, and transport security:
 
 - **RBAC Tiers (`member`, `manager`, `admin`):**
-  - **`member`**: Registers/logs in, views tasks, updates status on tasks assigned directly to them, and edits their own profile.
+  - **`member`**: Registers/logs in, views tasks, updates status and metadata on tasks assigned directly to them, and edits their own profile.
   - **`manager`**: Inherits member access plus full task creation/editing/deletion and read/update access across non-admin user profiles.
-  - **`admin`**: Full access including user provisioning, role updates (`PATCH /api/v1/users/:id/role`), account deletion, and security audit logs (`GET /api/v1/audit-logs`).
+  - **`admin`**: Full access including user provisioning, role updates (`PATCH /api/v1/users/:id/role`), account deletion, storage metrics (`GET /api/v1/storage/stats`), and security audit logs (`GET /api/v1/audit-logs`).
 - **Security Controls:** Salted `scrypt` password hashing, HMAC-SHA256 Bearer tokens, rate-limited auth endpoints (`429`), prototype-pollution stripping, defensive HTTP headers, and environment-based secrets (`.env.example`).
 
 > Complete RBAC matrix, sensitive endpoint audit, and 5 identified security risks with mitigations are documented in [`SECURITY.md`](./SECURITY.md).
+
+---
+
+## Polyglot Storage Architecture
+
+The system separates persistence responsibilities across three storage tiers (with production multi-container definitions in [`docker-compose.yml`](./docker-compose.yml) and DDL in [`db/schema.sql`](./db/schema.sql)):
+
+- **Core Transactional Data (PostgreSQL 17):** Stores structured `users`, `tasks`, and `audit_logs` enforcing ACID transactions, `UNIQUE` constraints, and foreign keys (`assigned_user_id -> users.id`).
+- **Cache & Ephemeral State (Redis 7):** Powers Cache-Aside TTL reads on `GET /api/v1/tasks` (`X-Cache: HIT | MISS`) with automatic prefix invalidation on mutations, plus auth rate-limit counters.
+- **Variable Metadata (MongoDB 7):** Stores schema-flexible task checklists, labels, attachments, and `customFields` via `/api/v1/tasks/:id/metadata`.
+
+> Detailed rationale, criteria matrix, and Cache-Aside flow diagram are documented in [`docs/STORAGE_ARCHITECTURE.md`](./docs/STORAGE_ARCHITECTURE.md).
 
 ---
 
@@ -190,7 +205,7 @@ docker compose up -d
 ## Git Workflow & Branching
 
 - **`main`**: Protected, production-ready codebase.
-- **Feature Branches:** Isolated branches (`feature/task-management-api`, `feature/testing-and-cicd`, `feature/auth-rbac-security`) merged into `main` following Conventional Commits.
+- **Feature Branches:** Isolated branches (`feature/task-management-api`, `feature/testing-and-cicd`, `feature/auth-rbac-security`, `feature/polyglot-storage-architecture`) merged into `main` following Conventional Commits.
 
 ---
 
